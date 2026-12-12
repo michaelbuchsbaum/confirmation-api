@@ -1,0 +1,20 @@
+# Secrets
+.env
+*.secret
+
+# Maven
+target/
+
+# IntelliJ
+.idea/
+*.iml
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and local databases
+*.log
+*.mv.db
+*.trace.db

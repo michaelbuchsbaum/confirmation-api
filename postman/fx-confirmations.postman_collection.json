@@ -1,0 +1,80 @@
+{
+  "info": {
+    "name": "FX Confirmations",
+    "description": "Starter collection. Week 1: call the API without a token. Week 2: run 'Get token (Bank A)' first; it stores the token in a collection variable.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "apiUrl", "value": "http://localhost:8081/api/v1" },
+    { "key": "tokenUrl", "value": "http://localhost:8080/realms/fx-confirmations/protocol/openid-connect/token" },
+    { "key": "bankAClientSecret", "value": "" },
+    { "key": "accessToken", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [ { "key": "token", "value": "{{accessToken}}", "type": "string" } ]
+  },
+  "item": [
+    {
+      "name": "Get token (Bank A)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('accessToken', body.access_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "grant_type", "value": "client_credentials" },
+            { "key": "client_id", "value": "bank-a-gateway" },
+            { "key": "client_secret", "value": "{{bankAClientSecret}}" }
+          ]
+        },
+        "url": "{{tokenUrl}}"
+      }
+    },
+    {
+      "name": "Create confirmation",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tradeRef\": \"BKA-2026-000101\",\n  \"tradeDate\": \"2026-12-10\",\n  \"valueDate\": \"2026-12-14\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 5000000.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+        },
+        "url": "{{apiUrl}}/confirmations"
+      }
+    },
+    {
+      "name": "List confirmations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{apiUrl}}/confirmations?page=0&size=20"
+      }
+    },
+    {
+      "name": "Health",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:8081/actuator/health"
+      }
+    }
+  ]
+}

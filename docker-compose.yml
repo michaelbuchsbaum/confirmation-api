@@ -1,0 +1,40 @@
+# Week 2: only Keycloak is needed. Start it with:  docker compose up -d keycloak
+# Week 4: run "mvn spring-boot:build-image" in this project and in counterparty-gateway,
+#         then uncomment the two app services and run:  docker compose up
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Week 4: fixes the issuer mismatch between "localhost" (your browser/IntelliJ)
+      # and "keycloak" (other containers). See the plan, Week 4, Tuesday.
+      # KC_HOSTNAME: http://localhost:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+#  confirmation-api:
+#    image: confirmation-api:0.1.0-SNAPSHOT
+#    environment:
+#      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/fx-confirmations
+#      CHAOS_ENABLED: ${CHAOS_ENABLED:-false}
+#      CHAOS_ERROR_RATE: ${CHAOS_ERROR_RATE:-0.2}
+#      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-10}
+#    ports:
+#      - "127.0.0.1:8081:8081"
+#    depends_on:
+#      - keycloak
+#
+#  counterparty-gateway:
+#    image: counterparty-gateway:0.1.0-SNAPSHOT
+#    environment:
+#      BANK_A_CLIENT_SECRET: ${BANK_A_CLIENT_SECRET}
+#      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/fx-confirmations
+#      CONFIRMATION_API_URL: http://confirmation-api:8081
+#    ports:
+#      - "127.0.0.1:8082:8082"
+#    depends_on:
+#      - confirmation-api
