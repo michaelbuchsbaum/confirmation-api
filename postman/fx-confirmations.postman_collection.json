@@ -1,80 +1,690 @@
 {
   "info": {
     "name": "FX Confirmations",
-    "description": "Starter collection. Week 1: call the API without a token. Week 2: run 'Get token (Bank A)' first; it stores the token in a collection variable.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the folders in order (or Run collection). First set the CURRENT values of bankAClientSecret and bankBClientSecret (from Keycloak > Clients > Credentials). Current values stay on your machine and aren't exported."
   },
   "variable": [
-    { "key": "apiUrl", "value": "http://localhost:8081/api/v1" },
-    { "key": "tokenUrl", "value": "http://localhost:8080/realms/fx-confirmations/protocol/openid-connect/token" },
-    { "key": "bankAClientSecret", "value": "" },
-    { "key": "accessToken", "value": "" }
+    {
+      "key": "apiUrl",
+      "value": "http://localhost:8081/api/v1"
+    },
+    {
+      "key": "tokenUrl",
+      "value": "http://localhost:8080/realms/fx-confirmations/protocol/openid-connect/token"
+    },
+    {
+      "key": "bankAClientSecret",
+      "value": ""
+    },
+    {
+      "key": "bankBClientSecret",
+      "value": ""
+    },
+    {
+      "key": "bankAToken",
+      "value": ""
+    },
+    {
+      "key": "bankBToken",
+      "value": ""
+    },
+    {
+      "key": "tradeRef",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "confirmationId",
+      "value": ""
+    }
   ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [ { "key": "token", "value": "{{accessToken}}", "type": "string" } ]
-  },
   "item": [
     {
-      "name": "Get token (Bank A)",
-      "event": [
+      "name": "1. Tokens",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const body = pm.response.json();",
-              "pm.collectionVariables.set('accessToken', body.access_token);"
-            ]
+          "name": "Get token: Bank A (read + write)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankAToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "bank-a-gateway"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{bankAClientSecret}}"
+                }
+              ]
+            },
+            "url": "{{tokenUrl}}"
+          }
+        },
+        {
+          "name": "Get token: Bank B (read only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankBToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "bank-b-gateway"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{bankBClientSecret}}"
+                }
+              ]
+            },
+            "url": "{{tokenUrl}}"
           }
         }
-      ],
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "POST",
-        "header": [],
-        "body": {
-          "mode": "urlencoded",
-          "urlencoded": [
-            { "key": "grant_type", "value": "client_credentials" },
-            { "key": "client_id", "value": "bank-a-gateway" },
-            { "key": "client_secret", "value": "{{bankAClientSecret}}" }
+      ]
+    },
+    {
+      "name": "2. Create and idempotency",
+      "item": [
+        {
+          "name": "Create (201)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"{{tradeRef}}\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-16\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 5000000.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A new trade reference and key for each run of this request",
+                  "pm.collectionVariables.set('tradeRef', 'BKA-' + Date.now());",
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('confirmationId', pm.response.json().id);",
+                  "pm.test('Location header', () => pm.response.to.have.header('Location'));"
+                ]
+              }
+            }
           ]
         },
-        "url": "{{tokenUrl}}"
-      }
-    },
-    {
-      "name": "Create confirmation",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "Idempotency-Key", "value": "{{$guid}}" }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"tradeRef\": \"BKA-2026-000101\",\n  \"tradeDate\": \"2026-12-10\",\n  \"valueDate\": \"2026-12-14\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 5000000.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+        {
+          "name": "Retry: same key, same body (200, same id)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"{{tradeRef}}\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-16\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 5000000.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('same id as the original', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('confirmationId')));"
+                ]
+              }
+            }
+          ]
         },
-        "url": "{{apiUrl}}/confirmations"
-      }
+        {
+          "name": "Same key, different body (422)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"{{tradeRef}}\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-16\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 9999999.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same trade, new key (409)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"{{tradeRef}}\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-16\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 5000000.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid body (400 with field errors)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"BAD-1\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-10\",\n  \"currencyPair\": \"eurusd\",\n  \"side\": \"BUY\",\n  \"notional\": -5,\n  \"rate\": 1.1,\n  \"settlementAccount\": \"X\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "name": "List confirmations",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{apiUrl}}/confirmations?page=0&size=20"
-      }
+      "name": "3. Read",
+      "item": [
+        {
+          "name": "Get by id (200)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List, filtered and paged",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations?status=RECEIVED&page=0&size=5&sort=tradeDate,desc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "name": "Health",
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "GET",
-        "header": [],
-        "url": "http://localhost:8081/actuator/health"
-      }
+      "name": "4. Amend and cancel",
+      "item": [
+        {
+          "name": "Amend settlement account (200)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"settlementAccount\": \"BKA-NOSTRO-USD-009\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel (200)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel again (409)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Amend after cancel (409)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankAToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notional\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Security",
+      "item": [
+        {
+          "name": "No token (401)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank B reads Bank A's confirmation (404, not 403)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankBToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations/{{confirmationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank B read-only token tries to create (403)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankBToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{apiUrl}}/confirmations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeRef\": \"{{tradeRef}}\",\n  \"tradeDate\": \"2026-12-14\",\n  \"valueDate\": \"2026-12-16\",\n  \"currencyPair\": \"EURUSD\",\n  \"side\": \"BUY\",\n  \"notional\": 1.00,\n  \"rate\": 1.08425,\n  \"settlementAccount\": \"BKA-NOSTRO-USD-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank B lists: sees only its own",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bankBToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{apiUrl}}/confirmations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

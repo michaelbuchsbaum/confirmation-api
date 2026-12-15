@@ -56,7 +56,11 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "defaultClientScopes": ["basic", "confirmations:read", "confirmations:write"],
+      "defaultClientScopes": [
+        "basic",
+        "confirmations:read",
+        "confirmations:write"
+      ],
       "optionalClientScopes": [],
       "protocolMappers": [
         {
@@ -97,7 +101,10 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "defaultClientScopes": ["basic", "confirmations:read"],
+      "defaultClientScopes": [
+        "basic",
+        "confirmations:read"
+      ],
       "optionalClientScopes": [],
       "protocolMappers": [
         {
@@ -137,12 +144,17 @@
       "serviceAccountsEnabled": false,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "redirectUris": ["https://oauth.pstmn.io/v1/callback"],
+      "redirectUris": [
+        "https://oauth.pstmn.io/v1/callback"
+      ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       },
-      "defaultClientScopes": ["basic", "confirmations:read"],
+      "defaultClientScopes": [
+        "basic",
+        "confirmations:read"
+      ],
       "optionalClientScopes": [],
       "protocolMappers": [
         {
@@ -154,6 +166,20 @@
             "included.custom.audience": "confirmation-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "counterparty",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "counterparty",
+            "claim.name": "counterparty",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
           }
         }
       ]
